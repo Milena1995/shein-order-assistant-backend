@@ -28,7 +28,25 @@ export class EmailService {
 
     const productsHTML = clientData.products
       .map((product) => {
-        const price = parseFloat(product.price) || 0;
+        console.log(`📧 Email processing product:`, {
+          name: product.name,
+          price: product.price,
+          rawPrice: product.rawPrice,
+          quantity: product.quantity,
+        });
+
+        // Parse price more robustly
+        let price = 0;
+        if (typeof product.price === "string") {
+          // Remove any currency symbols and extract number
+          const priceMatch = product.price.match(/[\d.,]+/);
+          price = priceMatch ? parseFloat(priceMatch[0].replace(",", ".")) : 0;
+        } else if (typeof product.price === "number") {
+          price = product.price;
+        }
+
+        console.log(`💰 Parsed price: ${price}`);
+
         const total = price * product.quantity;
         return `
           <tr style="border-bottom: 1px solid #eee;">

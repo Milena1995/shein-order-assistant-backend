@@ -257,34 +257,124 @@ export class SheinScraper {
           items.each((index, element) => {
             const $item = $(element);
 
-            // Extract product name (Shein-specific selectors first)
-            const nameSelectors = [
-              ".bsc-cart-item-goods-title__slot-left", // Exact Shein title class
-              ".bsc-cart-item-main__info .title", // Shein info section title
-              ".bsc-cart-item-main__info", // Shein info section
-              ".bsc-cart-item-main .title", // Shein cart item title
-              ".bsc-cart-item-main h3", // Shein cart item heading
-              ".bsc-cart-item-main h4", // Shein cart item heading
-              ".csl-cart-item .title", // Alternative Shein title
-              ".product-name",
-              ".item-name",
-              ".title",
-              ".name",
-              "h1",
-              "h2",
-              "h3",
-              "h4",
-              "h5",
-              '[data-testid="product-name"]',
-              '[class*="name"]',
-              '[class*="title"]',
-              '[class*="product-title"]',
+            // Extract product name - prioritize the actual product title
+            let productName = "";
+
+            // First, try to get the real product title from the title attribute
+            const titleSelectors = [
+              'a[class*="bsc-cart-item-goods-title__content"]',
+              ".bsc-cart-item-goods-title__content",
+              "a[title]",
+              '[title*="Robe"]', // Look for dress titles
+              '[title*="T-shirt"]', // Look for t-shirt titles
+              '[title*="Pantalon"]', // Look for pants titles
+              '[title*="Chemise"]', // Look for shirt titles
             ];
 
-            let productName = "";
-            for (const nameSelector of nameSelectors) {
-              productName = $item.find(nameSelector).text().trim();
-              if (productName) break;
+            for (const selector of titleSelectors) {
+              const titleElement = $item.find(selector);
+
+              if (titleElement.length > 0) {
+                const titleAttr = titleElement.attr("title")?.trim();
+                if (titleAttr && titleAttr.length > 15) {
+                  // Ensure it's a real product title
+                  productName = titleAttr;
+                  console.log(
+                    `✅ Found product title: ${productName.substring(0, 50)}...`
+                  );
+                  break;
+                }
+
+                const titleText = titleElement.text().trim();
+                if (titleText && titleText.length > 15) {
+                  productName = titleText;
+                  console.log(
+                    `✅ Found product title from text: ${productName.substring(
+                      0,
+                      50
+                    )}...`
+                  );
+                  break;
+                }
+              }
+            }
+
+            // If no title found, try looking for any element with a long title attribute
+            if (!productName) {
+              const anyTitleElement = $item.find("[title]");
+
+              anyTitleElement.each((i, el) => {
+                const title = $(el).attr("title")?.trim();
+                if (title && title.length > 20 && !productName) {
+                  // Skip if it looks like size/color info
+                  if (
+                    !title.match(
+                      /^(XS|S|M|L|XL|XXL|Noir|Blanc|Rouge|Bleu|Vert|Jaune|Rose|Violet|Gris|Marron|Orange|Nude|Multicolore|Or|Argent|Tabac)/i
+                    )
+                  ) {
+                    productName = title;
+                    console.log(
+                      `✅ Found product title from fallback: ${productName.substring(
+                        0,
+                        50
+                      )}...`
+                    );
+                    return false; // Break the loop
+                  }
+                }
+              });
+            }
+
+            // Fallback to other selectors if still no name
+            if (!productName) {
+              const nameSelectors = [
+                ".bsc-cart-item-goods-title__slot-left",
+                ".bsc-cart-item-goods-title",
+                ".product-name",
+                ".item-name",
+                ".title",
+                ".name",
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "h5",
+                '[data-testid="product-name"]',
+                '[class*="product-title"]',
+              ];
+
+              for (const nameSelector of nameSelectors) {
+                const foundName = $item.find(nameSelector).text().trim();
+                if (foundName && foundName.length > 10) {
+                  // Ensure it's not just size/color
+                  productName = foundName;
+                  console.log(
+                    `✅ Found name with "${nameSelector}": ${productName}`
+                  );
+                  break;
+                }
+              }
+            }
+
+            // Clean up the product name - remove size/color info if it's mixed in
+            if (productName) {
+              // Remove common size/color patterns that might be appended
+              productName = productName
+                .replace(
+                  /\s*\/\s*(XS|S|M|L|XL|XXL|XXXL|Taille\s+Unique|One\s+Size).*$/i,
+                  ""
+                )
+                .replace(
+                  /\s*-\s*(Noir|Blanc|Rouge|Bleu|Vert|Jaune|Rose|Violet|Gris|Marron|Orange|Nude|Multicolore|Or|Argent|Tabac).*$/i,
+                  ""
+                )
+                .replace(
+                  /\s*,\s*(XS|S|M|L|XL|XXL|XXXL|Taille\s+Unique|One\s+Size).*$/i,
+                  ""
+                )
+                .trim();
+
+              console.log(`🧹 Cleaned product name: ${productName}`);
             }
 
             // Extract price (Shein-specific selectors first)
@@ -309,8 +399,30 @@ export class SheinScraper {
 
             let priceText = "";
             for (const priceSelector of priceSelectors) {
-              priceText = $item.find(priceSelector).text().trim();
-              if (priceText) break;
+              const foundPrice = $item.find(priceSelector).text().trim();
+              if (foundPrice && foundPrice.match(/[\d.,]+/)) {
+                priceText = foundPrice;
+                console.log(
+                  `💰 Found price with "${priceSelector}": ${priceText}`
+                );
+                break;
+              }
+            }
+
+            // If no price found with selectors, try to extract from all text
+            if (!priceText || !priceText.match(/[\d.,]+/)) {
+              const allText = $item.text();
+              const priceMatches = allText.match(
+                /\$[\d.,]+|\€[\d.,]+|[\d.,]+\s*\$|[\d.,]+\s*\€|USD\s*[\d.,]+|EUR\s*[\d.,]+/g
+              );
+              if (priceMatches && priceMatches.length > 0) {
+                priceText = priceMatches[0];
+                console.log(`🔍 Extracted price from text: ${priceText}`);
+              } else {
+                console.log(
+                  `❌ No price found in text: ${allText.substring(0, 100)}...`
+                );
+              }
             }
 
             // Extract quantity
@@ -319,33 +431,49 @@ export class SheinScraper {
               ".qty input",
               '[data-testid="quantity"]',
               ".amount-input",
+              "input[type='number']",
+              ".bsc-cart-item-quantity",
+              "[class*='quantity']",
             ];
 
             let quantity = 1;
             for (const qtySelector of quantitySelectors) {
-              const qtyValue =
-                $item.find(qtySelector).val() || $item.find(qtySelector).text();
-              if (qtyValue) {
+              const qtyElement = $item.find(qtySelector);
+              const qtyValue = qtyElement.val() || qtyElement.text().trim();
+              if (qtyValue && qtyValue.toString().match(/\d+/)) {
                 quantity = parseInt(qtyValue.toString()) || 1;
+                console.log(
+                  `🔢 Found quantity with "${qtySelector}": ${quantity}`
+                );
                 break;
               }
             }
 
-            if (productName && priceText) {
-              // Parse price (remove currency symbols and extract number)
+            // Parse price (remove currency symbols and extract number)
+            let price = 0;
+            if (priceText) {
               const priceMatch = priceText.match(/[\d.,]+/);
-              const price = priceMatch
+              price = priceMatch
                 ? parseFloat(priceMatch[0].replace(",", "."))
                 : 0;
+            }
 
+            console.log(
+              `📊 Final parsed data - Name: "${productName}" | Price: $${price} | Qty: ${quantity}`
+            );
+
+            if (productName && productName.length > 3) {
               products.push({
                 name: productName,
-                price: `$${price.toFixed(2)}`,
+                price: price.toString(), // Store as string number, not formatted
                 quantity: quantity,
                 rawPrice: priceText,
               });
 
               totalUsd += price * quantity;
+              console.log(`✅ Added product. Total USD so far: $${totalUsd}`);
+            } else {
+              console.log(`❌ Skipped item - insufficient data`);
             }
           });
           break; // Stop after finding items with the first working selector
