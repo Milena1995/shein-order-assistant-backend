@@ -5,6 +5,7 @@ import express from "express";
 import cors from "cors";
 import { authenticate } from "./services/auth";
 import { SheinScraper } from "./services/sheinScraper";
+import { emailService } from "./services/emailService";
 import { Client, ProcessedClient, EmailResult, OrderHistory } from "./types";
 
 const app = express();
@@ -167,23 +168,40 @@ app.post("/api/send", async (req, res) => {
       });
     }
 
-    // Mock implementation - replace with actual email sending logic
-    const results: EmailResult[] = selectedClients.map((client: any) => ({
-      client: client.name,
-      email: client.email,
-      success: true,
-      messageId: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    }));
+    console.log(`📧 Sending emails to ${selectedClients.length} clients...`);
 
-    const summary = {
-      total: results.length,
-      successful: results.filter((r) => r.success).length,
-      failed: results.filter((r) => !r.success).length,
-    };
+    // Vérifier la configuration SMTP
+    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+      return res.status(500).json({
+        success: false,
+        error:
+          "Configuration SMTP manquante. Veuillez configurer SMTP_USER et SMTP_PASS dans le fichier .env",
+      });
+    }
+
+    // Tester la connexion SMTP
+    const connectionTest = await emailService.testConnection();
+    if (!connectionTest) {
+      return res.status(500).json({
+        success: false,
+        error:
+          "Impossible de se connecter au serveur SMTP. Vérifiez vos paramètres de configuration.",
+      });
+    }
+
+    // Envoyer les emails
+    const { results, summary } = await emailService.sendEmails(selectedClients);
+
+    console.log(
+      `📊 Résultats envoi: ${summary.successful}/${summary.total} réussis`
+    );
 
     res.json({
-      success: true,
-      message: "Emails sent successfully",
+      success: summary.successful > 0,
+      message:
+        summary.failed === 0
+          ? "Tous les emails ont été envoyés avec succès"
+          : `${summary.successful} emails envoyés, ${summary.failed} échecs`,
       results,
       summary,
     });
@@ -192,12 +210,12 @@ app.post("/api/send", async (req, res) => {
     if (error instanceof Error) {
       res.status(500).json({
         success: false,
-        error: error.message,
+        error: `Erreur lors de l'envoi des emails: ${error.message}`,
       });
     } else {
       res.status(500).json({
         success: false,
-        error: "An unknown error occurred",
+        error: "Une erreur inconnue s'est produite lors de l'envoi des emails",
       });
     }
   }

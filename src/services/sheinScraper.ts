@@ -107,7 +107,7 @@ export class SheinScraper {
     try {
       console.log(`🔍 Scraping cart page with JavaScript execution: ${url}`);
 
-      // Launch Puppeteer browser
+      // Launch Puppeteer browser with more stable configuration
       browser = await puppeteer.launch({
         headless: true,
         args: [
@@ -118,21 +118,68 @@ export class SheinScraper {
           "--no-first-run",
           "--no-zygote",
           "--disable-gpu",
+          "--disable-web-security",
+          "--disable-features=VizDisplayCompositor",
         ],
+        defaultViewport: { width: 1366, height: 768 },
       });
 
       const page = await browser.newPage();
 
-      // Set user agent and viewport
+      // Set user agent and configure page
       await page.setUserAgent(this.USER_AGENT);
-      await page.setViewport({ width: 1366, height: 768 });
 
-      // Navigate to the page
-      console.log(`📄 Loading page: ${url}`);
-      await page.goto(url, {
-        waitUntil: "networkidle2",
-        timeout: this.TIMEOUT,
+      // Set extra headers to appear more like a real browser
+      await page.setExtraHTTPHeaders({
+        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
       });
+
+      // Handle page errors gracefully
+      page.on("error", (error) => {
+        console.log("⚠️ Page error:", error.message);
+      });
+
+      page.on("pageerror", (error) => {
+        console.log("⚠️ Page script error:", error.message);
+      });
+
+      // Navigate to the page with retry logic
+      console.log(`📄 Loading page: ${url}`);
+
+      let navigationSuccess = false;
+      let attempts = 0;
+      const maxAttempts = 3;
+
+      while (!navigationSuccess && attempts < maxAttempts) {
+        attempts++;
+        try {
+          console.log(`🔄 Navigation attempt ${attempts}/${maxAttempts}`);
+
+          await page.goto(url, {
+            waitUntil: "domcontentloaded",
+            timeout: 30000,
+          });
+
+          navigationSuccess = true;
+          console.log("✅ Page loaded successfully");
+        } catch (navError: any) {
+          console.log(
+            `❌ Navigation attempt ${attempts} failed:`,
+            navError.message
+          );
+
+          if (attempts === maxAttempts) {
+            throw new Error(
+              `Failed to load page after ${maxAttempts} attempts: ${navError.message}`
+            );
+          }
+
+          // Wait before retry
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+      }
 
       // Wait for JavaScript to execute and content to load
       console.log(`⏳ Waiting for content to load...`);
@@ -404,11 +451,26 @@ export class SheinScraper {
       };
     } catch (error: any) {
       console.error(`❌ Error scraping cart page ${url}:`, error.message);
+
+      // Provide more specific error messages
+      let errorMessage = `Failed to scrape cart: ${error.message}`;
+
+      if (error.message.includes("frame was detached")) {
+        errorMessage =
+          "La page s'est fermée de manière inattendue. Cela peut être dû à une redirection ou à un problème de réseau.";
+      } else if (error.message.includes("Navigation timeout")) {
+        errorMessage =
+          "La page met trop de temps à charger. Vérifiez votre connexion internet.";
+      } else if (error.message.includes("net::ERR_")) {
+        errorMessage =
+          "Erreur de réseau. Vérifiez votre connexion internet et réessayez.";
+      }
+
       return {
         success: false,
         products: [],
         totalUsd: 0,
-        error: `Failed to scrape cart: ${error.message}`,
+        error: errorMessage,
       };
     } finally {
       // Clean up browser
