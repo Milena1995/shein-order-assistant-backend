@@ -81,3 +81,11 @@ export interface AuthState {
   isAuthenticated: boolean;
   timestamp: number;
 }
+
+// Scraping types
+export interface ScrapingResult {
+  success: boolean;
+  products: Product[];
+  totalUsd: number;
+  error?: string;
+}
