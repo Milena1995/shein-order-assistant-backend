@@ -6,6 +6,7 @@ import cors from "cors";
 import { authenticate } from "./services/auth";
 import { SheinScraper } from "./services/sheinScraper";
 import { emailService } from "./services/emailService";
+import { databaseService } from "./services/database";
 import { Client, ProcessedClient, EmailResult, OrderHistory } from "./types";
 
 const app = express();
@@ -196,6 +197,29 @@ app.post("/api/send", async (req, res) => {
       `📊 Résultats envoi: ${summary.successful}/${summary.total} réussis`
     );
 
+    // Sauvegarder la commande dans la base de données
+    try {
+      const orderId = `order-${Date.now()}-${Math.random()
+        .toString(36)
+        .substr(2, 9)}`;
+
+      // Convertir selectedClients en format ProcessedClient pour la sauvegarde
+      const processedClients: ProcessedClient[] = selectedClients.map(
+        (client) => ({
+          client: client.name,
+          email: client.email,
+          success: true,
+          data: client,
+        })
+      );
+
+      await databaseService.saveOrder(orderId, processedClients, results);
+      console.log(`💾 Order ${orderId} saved to database`);
+    } catch (dbError) {
+      console.error("❌ Failed to save order to database:", dbError);
+      // Continue with response even if database save fails
+    }
+
     res.json({
       success: summary.successful > 0,
       message:
@@ -224,8 +248,7 @@ app.post("/api/send", async (req, res) => {
 // Get order history endpoint
 app.get("/api/history", async (req, res) => {
   try {
-    // Mock implementation - replace with actual database query
-    const orders: OrderHistory[] = [];
+    const orders = await databaseService.getOrderHistory();
 
     res.json({
       success: true,
@@ -259,18 +282,14 @@ app.get("/api/history/:id", async (req, res) => {
       });
     }
 
-    // Mock implementation - replace with actual database query
-    const order: OrderHistory = {
-      id,
-      timestamp: new Date().toISOString(),
-      name: "Mock Order",
-      client_email: "mock@example.com",
-      total_usd: 0,
-      total_mur: 0,
-      exchange_rate: 1,
-      product_count: 0,
-      email_success: 1,
-    };
+    const order = await databaseService.getOrder(id);
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
 
     res.json({
       success: true,
@@ -304,7 +323,15 @@ app.delete("/api/history/:id", async (req, res) => {
       });
     }
 
-    // Mock implementation - replace with actual database deletion
+    const deleted = await databaseService.deleteOrder(id);
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
+
     res.json({
       success: true,
       message: `Order ${id} deleted successfully`,
@@ -349,10 +376,36 @@ app.use(
   }
 );
 
-app.listen(port, () => {
-  console.log(`Server running on http://localhost:${port}`);
-  console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
-  console.log(
-    `Frontend URL: ${process.env.FRONTEND_URL || "http://localhost:3000"}`
-  );
+// Initialize database and start server
+async function startServer() {
+  try {
+    // Initialize database
+    await databaseService.initialize();
+
+    app.listen(port, () => {
+      console.log(`Server running on http://localhost:${port}`);
+      console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
+      console.log(
+        `Frontend URL: ${process.env.FRONTEND_URL || "http://localhost:3000"}`
+      );
+    });
+  } catch (error) {
+    console.error("❌ Failed to start server:", error);
+    process.exit(1);
+  }
+}
+
+// Handle graceful shutdown
+process.on("SIGINT", async () => {
+  console.log("\n🛑 Shutting down server...");
+  await databaseService.close();
+  process.exit(0);
 });
+
+process.on("SIGTERM", async () => {
+  console.log("\n🛑 Shutting down server...");
+  await databaseService.close();
+  process.exit(0);
+});
+
+startServer();
