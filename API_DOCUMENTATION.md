@@ -3,16 +3,41 @@
 ## Overview
 This is the backend API for the Shein Assistant application. It provides endpoints for authentication, order generation, email sending, and order history management.
 
-## Base URL
+## Base URLs
+
+### Development
 ```
 http://localhost:3001
 ```
 
-## Environment Variables
+### Production
+```
+https://shein-assistant-backend.onrender.com
+```
+
+## Environment Configuration
+
+The application supports both development and production environments with automatic environment file loading:
+
+- **Development**: Uses `.env` file
+- **Production**: Uses `.env.production` file
+
+### Environment Variables
+- `NODE_ENV`: Environment mode (development/production)
 - `PORT`: Server port (default: 3001)
-- `SECURITY_CODE`: Authentication security code (default: 1234)
-- `API_BASE_URL`: API base URL (default: http://localhost:3001)
-- `FRONTEND_URL`: Frontend URL for CORS (default: http://localhost:3000)
+- `SECURITY_CODE`: Authentication security code
+- `API_BASE_URL`: API base URL
+- `FRONTEND_URL`: Frontend URL for CORS
+- `SMTP_HOST`: SMTP server host
+- `SMTP_PORT`: SMTP server port
+- `SMTP_USER`: SMTP username
+- `SMTP_PASS`: SMTP password
+
+### CORS Configuration
+The server automatically allows requests from:
+- `http://localhost:3000` (Development frontend)
+- `https://shein-assistant-frontend.vercel.app` (Production frontend)
+- Environment-specific URL from `FRONTEND_URL`
 
 ## API Endpoints
 

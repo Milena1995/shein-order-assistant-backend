@@ -1,5 +1,5 @@
 // Load environment variables first
-require("dotenv").config();
+require("../load-env");
 
 import express from "express";
 import cors from "cors";
@@ -12,10 +12,25 @@ import { Client, ProcessedClient, EmailResult, OrderHistory } from "./types";
 const app = express();
 const port = process.env.PORT || 3001;
 
-// CORS configuration (single, consolidated setup)
+// CORS configuration - Allow both development and production frontend URLs
+const allowedOrigins = [
+  "http://localhost:3000", // Development frontend
+  "https://shein-assistant-frontend.vercel.app", // Production frontend
+  process.env.FRONTEND_URL, // Environment-specific URL
+].filter(Boolean); // Remove any undefined values
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:3000",
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps or curl requests)
+      if (!origin) return callback(null, true);
+
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      } else {
+        return callback(new Error("Not allowed by CORS"));
+      }
+    },
     credentials: true,
   })
 );
@@ -385,9 +400,7 @@ async function startServer() {
     app.listen(port, () => {
       console.log(`Server running on http://localhost:${port}`);
       console.log(`Environment: ${process.env.NODE_ENV || "development"}`);
-      console.log(
-        `Frontend URL: ${process.env.FRONTEND_URL || "http://localhost:3000"}`
-      );
+      console.log(`Allowed CORS origins: ${allowedOrigins.join(", ")}`);
     });
   } catch (error) {
     console.error("❌ Failed to start server:", error);
