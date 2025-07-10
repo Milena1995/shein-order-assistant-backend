@@ -130,12 +130,43 @@ export class SheinScraper {
         defaultViewport: { width: 1366, height: 768 },
       };
 
-      // Simplified Chrome handling for production
+      // Production Chrome handling
       if (process.env.NODE_ENV === "production") {
         console.log("🔍 Production environment detected");
-        console.log("🌐 Using Puppeteer's default Chrome handling");
-        // Don't set executablePath - let Puppeteer handle Chrome detection
-        // This is more reliable than trying to manually find Chrome
+
+        // Try to find Puppeteer's installed Chrome
+        try {
+          const puppeteer = require("puppeteer");
+
+          // Check if Chrome is installed via Puppeteer
+          console.log("🔍 Checking for Puppeteer's Chrome installation...");
+
+          // Try to get the executable path from Puppeteer
+          const browserFetcher = puppeteer.createBrowserFetcher({
+            path:
+              process.env.PUPPETEER_CACHE_DIR || "/opt/render/.cache/puppeteer",
+          });
+
+          const revisionInfo = browserFetcher.revisionInfo(
+            puppeteer.PUPPETEER_REVISIONS.chromium
+          );
+          console.log(
+            `🔍 Expected Chrome path: ${revisionInfo.executablePath}`
+          );
+
+          const fs = require("fs");
+          if (fs.existsSync(revisionInfo.executablePath)) {
+            launchOptions.executablePath = revisionInfo.executablePath;
+            console.log(
+              `✅ Found Puppeteer's Chrome: ${revisionInfo.executablePath}`
+            );
+          } else {
+            console.log("⚠️ Puppeteer's Chrome not found, using default");
+          }
+        } catch (error: any) {
+          console.log("⚠️ Error checking for Chrome:", error.message);
+          console.log("🌐 Will use Puppeteer's default Chrome handling");
+        }
       }
 
       console.log(`🚀 Launching browser with options:`, {

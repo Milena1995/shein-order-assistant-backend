@@ -7,13 +7,30 @@ echo "🚀 Starting Render build process..."
 echo "📦 Installing dependencies..."
 npm install
 
-# Force install Chrome via Puppeteer - simplified approach
-echo "🌐 Installing Chrome for Puppeteer..."
+# Set Puppeteer environment variables
 export PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false
+export PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer
 
-# Install Chrome with verbose output
-echo "Installing Chrome with Puppeteer..."
-npx puppeteer browsers install chrome --verbose || echo "⚠️ Chrome installation failed, will use default"
+# Create cache directory
+echo "📁 Creating Puppeteer cache directory..."
+mkdir -p /opt/render/.cache/puppeteer
+
+# Install Chrome with specific version
+echo "🌐 Installing Chrome for Puppeteer..."
+echo "Cache directory: $PUPPETEER_CACHE_DIR"
+
+# Try to install Chrome
+if npx puppeteer browsers install chrome --verbose; then
+    echo "✅ Chrome installed successfully!"
+    # List what was installed
+    echo "📋 Checking installed browsers..."
+    npx puppeteer browsers list || echo "Could not list browsers"
+else
+    echo "❌ Chrome installation failed"
+    # Try alternative installation
+    echo "🔄 Trying alternative Chrome installation..."
+    npm run install-chrome || echo "Alternative installation also failed"
+fi
 
 # Build TypeScript
 echo "🔨 Building TypeScript..."
