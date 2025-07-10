@@ -108,7 +108,7 @@ export class SheinScraper {
       console.log(`🔍 Scraping cart page with JavaScript execution: ${url}`);
 
       // Launch Puppeteer browser with production-ready configuration
-      const launchOptions = {
+      const launchOptions: any = {
         headless: true,
         args: [
           "--no-sandbox",
@@ -127,13 +127,91 @@ export class SheinScraper {
           "--disable-renderer-backgrounding",
         ],
         defaultViewport: { width: 1366, height: 768 },
-        // Use system Chrome in production environments
-        ...(process.env.NODE_ENV === "production" && {
-          executablePath:
-            process.env.PUPPETEER_EXECUTABLE_PATH ||
-            "/usr/bin/google-chrome-stable",
-        }),
       };
+
+      // Try to find Chrome executable in production
+      if (process.env.NODE_ENV === "production") {
+        console.log(
+          "🔍 Production environment detected, searching for Chrome..."
+        );
+
+        const possiblePaths = [
+          process.env.PUPPETEER_EXECUTABLE_PATH,
+          "/usr/bin/google-chrome-stable",
+          "/usr/bin/google-chrome",
+          "/usr/bin/chromium-browser",
+          "/usr/bin/chromium",
+          "/opt/google/chrome/chrome",
+          "/opt/render/.cache/puppeteer/chrome/linux-*/chrome-linux*/chrome",
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        ].filter(Boolean);
+
+        let chromeFound = false;
+        const fs = require("fs");
+        const { execSync } = require("child_process");
+
+        // First try to find Chrome using which command
+        try {
+          const whichChrome = execSync(
+            "which google-chrome-stable || which google-chrome || which chromium-browser || which chromium",
+            { encoding: "utf8" }
+          ).trim();
+          if (whichChrome && fs.existsSync(whichChrome)) {
+            launchOptions.executablePath = whichChrome;
+            chromeFound = true;
+            console.log(`✅ Found Chrome via 'which' command: ${whichChrome}`);
+          }
+        } catch (error) {
+          console.log("⚠️ 'which' command failed, trying manual paths...");
+        }
+
+        // If not found via which, try manual paths
+        if (!chromeFound) {
+          for (const path of possiblePaths) {
+            try {
+              if (fs.existsSync(path)) {
+                launchOptions.executablePath = path;
+                chromeFound = true;
+                console.log(`✅ Found Chrome at: ${path}`);
+                break;
+              }
+            } catch (error) {
+              // Continue to next path
+            }
+          }
+        }
+
+        // If still not found, try to use Puppeteer's installed Chrome
+        if (!chromeFound) {
+          try {
+            const puppeteer = require("puppeteer");
+            const browserFetcher = puppeteer.createBrowserFetcher();
+            const revisionInfo = browserFetcher.revisionInfo(
+              puppeteer.PUPPETEER_REVISIONS.chromium
+            );
+            if (fs.existsSync(revisionInfo.executablePath)) {
+              launchOptions.executablePath = revisionInfo.executablePath;
+              chromeFound = true;
+              console.log(
+                `✅ Found Puppeteer's Chrome: ${revisionInfo.executablePath}`
+              );
+            }
+          } catch (error) {
+            console.log("⚠️ Could not locate Puppeteer's Chrome");
+          }
+        }
+
+        if (!chromeFound) {
+          console.log("⚠️ No Chrome found, will use default (may fail)");
+          // Don't set executablePath, let Puppeteer handle it
+        }
+      }
+
+      console.log(`🚀 Launching browser with options:`, {
+        headless: launchOptions.headless,
+        executablePath: launchOptions.executablePath || "default",
+        argsCount: launchOptions.args.length,
+      });
 
       browser = await puppeteer.launch(launchOptions);
 
