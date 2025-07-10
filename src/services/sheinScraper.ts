@@ -107,8 +107,8 @@ export class SheinScraper {
     try {
       console.log(`🔍 Scraping cart page with JavaScript execution: ${url}`);
 
-      // Launch Puppeteer browser with more stable configuration
-      browser = await puppeteer.launch({
+      // Launch Puppeteer browser with production-ready configuration
+      const launchOptions = {
         headless: true,
         args: [
           "--no-sandbox",
@@ -120,9 +120,22 @@ export class SheinScraper {
           "--disable-gpu",
           "--disable-web-security",
           "--disable-features=VizDisplayCompositor",
+          "--single-process", // Important for some hosting environments
+          "--no-default-browser-check",
+          "--disable-background-timer-throttling",
+          "--disable-backgrounding-occluded-windows",
+          "--disable-renderer-backgrounding",
         ],
         defaultViewport: { width: 1366, height: 768 },
-      });
+        // Use system Chrome in production environments
+        ...(process.env.NODE_ENV === "production" && {
+          executablePath:
+            process.env.PUPPETEER_EXECUTABLE_PATH ||
+            "/usr/bin/google-chrome-stable",
+        }),
+      };
+
+      browser = await puppeteer.launch(launchOptions);
 
       const page = await browser.newPage();
 
