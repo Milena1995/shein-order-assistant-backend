@@ -106,6 +106,7 @@ export class SheinScraper {
     let browser;
     try {
       console.log(`🔍 Scraping cart page with JavaScript execution: ${url}`);
+      console.log(`🌍 Environment: ${process.env.NODE_ENV || "development"}`);
 
       // Launch Puppeteer browser with production-ready configuration
       const launchOptions: any = {
@@ -129,82 +130,12 @@ export class SheinScraper {
         defaultViewport: { width: 1366, height: 768 },
       };
 
-      // Try to find Chrome executable in production
+      // Simplified Chrome handling for production
       if (process.env.NODE_ENV === "production") {
-        console.log(
-          "🔍 Production environment detected, searching for Chrome..."
-        );
-
-        const possiblePaths = [
-          process.env.PUPPETEER_EXECUTABLE_PATH,
-          "/usr/bin/google-chrome-stable",
-          "/usr/bin/google-chrome",
-          "/usr/bin/chromium-browser",
-          "/usr/bin/chromium",
-          "/opt/google/chrome/chrome",
-          "/opt/render/.cache/puppeteer/chrome/linux-*/chrome-linux*/chrome",
-          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        ].filter(Boolean);
-
-        let chromeFound = false;
-        const fs = require("fs");
-        const { execSync } = require("child_process");
-
-        // First try to find Chrome using which command
-        try {
-          const whichChrome = execSync(
-            "which google-chrome-stable || which google-chrome || which chromium-browser || which chromium",
-            { encoding: "utf8" }
-          ).trim();
-          if (whichChrome && fs.existsSync(whichChrome)) {
-            launchOptions.executablePath = whichChrome;
-            chromeFound = true;
-            console.log(`✅ Found Chrome via 'which' command: ${whichChrome}`);
-          }
-        } catch (error) {
-          console.log("⚠️ 'which' command failed, trying manual paths...");
-        }
-
-        // If not found via which, try manual paths
-        if (!chromeFound) {
-          for (const path of possiblePaths) {
-            try {
-              if (fs.existsSync(path)) {
-                launchOptions.executablePath = path;
-                chromeFound = true;
-                console.log(`✅ Found Chrome at: ${path}`);
-                break;
-              }
-            } catch (error) {
-              // Continue to next path
-            }
-          }
-        }
-
-        // If still not found, try to use Puppeteer's installed Chrome
-        if (!chromeFound) {
-          try {
-            const puppeteer = require("puppeteer");
-            const browserFetcher = puppeteer.createBrowserFetcher();
-            const revisionInfo = browserFetcher.revisionInfo(
-              puppeteer.PUPPETEER_REVISIONS.chromium
-            );
-            if (fs.existsSync(revisionInfo.executablePath)) {
-              launchOptions.executablePath = revisionInfo.executablePath;
-              chromeFound = true;
-              console.log(
-                `✅ Found Puppeteer's Chrome: ${revisionInfo.executablePath}`
-              );
-            }
-          } catch (error) {
-            console.log("⚠️ Could not locate Puppeteer's Chrome");
-          }
-        }
-
-        if (!chromeFound) {
-          console.log("⚠️ No Chrome found, will use default (may fail)");
-          // Don't set executablePath, let Puppeteer handle it
-        }
+        console.log("🔍 Production environment detected");
+        console.log("🌐 Using Puppeteer's default Chrome handling");
+        // Don't set executablePath - let Puppeteer handle Chrome detection
+        // This is more reliable than trying to manually find Chrome
       }
 
       console.log(`🚀 Launching browser with options:`, {
@@ -213,7 +144,25 @@ export class SheinScraper {
         argsCount: launchOptions.args.length,
       });
 
-      browser = await puppeteer.launch(launchOptions);
+      try {
+        browser = await puppeteer.launch(launchOptions);
+        console.log(`✅ Browser launched successfully!`);
+      } catch (launchError: any) {
+        console.error(`❌ Browser launch failed:`, launchError.message);
+
+        // If Chrome path is specified and fails, try without it
+        if (
+          launchOptions.executablePath &&
+          launchError.message.includes("executablePath")
+        ) {
+          console.log(`🔄 Retrying without custom Chrome path...`);
+          delete launchOptions.executablePath;
+          browser = await puppeteer.launch(launchOptions);
+          console.log(`✅ Browser launched successfully with default Chrome!`);
+        } else {
+          throw launchError;
+        }
+      }
 
       const page = await browser.newPage();
 
