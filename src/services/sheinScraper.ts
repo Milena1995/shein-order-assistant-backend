@@ -1,6 +1,6 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
-import puppeteer from "puppeteer";
+import { chromium, Browser, Page } from "playwright";
 import { Product } from "../types";
 
 export interface ScrapingResult {
@@ -103,13 +103,15 @@ export class SheinScraper {
    * Extract product information from a Shein cart page
    */
   private static async scrapeCartPage(url: string): Promise<ScrapingResult> {
-    let browser;
+    let browser: Browser | null = null;
     try {
-      console.log(`🔍 Scraping cart page with JavaScript execution: ${url}`);
+      console.log(`🔍 Scraping cart page with Playwright: ${url}`);
       console.log(`🌍 Environment: ${process.env.NODE_ENV || "development"}`);
 
-      // Launch Puppeteer browser with production-ready configuration
-      const launchOptions: any = {
+      // Launch Playwright browser with production-ready configuration
+      console.log("🚀 Launching Playwright Chromium browser...");
+
+      browser = await chromium.launch({
         headless: true,
         args: [
           "--no-sandbox",
@@ -127,92 +129,25 @@ export class SheinScraper {
           "--disable-backgrounding-occluded-windows",
           "--disable-renderer-backgrounding",
         ],
-        defaultViewport: { width: 1366, height: 768 },
-      };
-
-      // Production Chrome handling
-      if (process.env.NODE_ENV === "production") {
-        console.log("🔍 Production environment detected");
-
-        // Try to find Puppeteer's installed Chrome
-        try {
-          const puppeteer = require("puppeteer");
-
-          // Check if Chrome is installed via Puppeteer
-          console.log("🔍 Checking for Puppeteer's Chrome installation...");
-
-          // Try to get the executable path from Puppeteer
-          const browserFetcher = puppeteer.createBrowserFetcher({
-            path:
-              process.env.PUPPETEER_CACHE_DIR || "/opt/render/.cache/puppeteer",
-          });
-
-          const revisionInfo = browserFetcher.revisionInfo(
-            puppeteer.PUPPETEER_REVISIONS.chromium
-          );
-          console.log(
-            `🔍 Expected Chrome path: ${revisionInfo.executablePath}`
-          );
-
-          const fs = require("fs");
-          if (fs.existsSync(revisionInfo.executablePath)) {
-            launchOptions.executablePath = revisionInfo.executablePath;
-            console.log(
-              `✅ Found Puppeteer's Chrome: ${revisionInfo.executablePath}`
-            );
-          } else {
-            console.log("⚠️ Puppeteer's Chrome not found, using default");
-          }
-        } catch (error: any) {
-          console.log("⚠️ Error checking for Chrome:", error.message);
-          console.log("🌐 Will use Puppeteer's default Chrome handling");
-        }
-      }
-
-      console.log(`🚀 Launching browser with options:`, {
-        headless: launchOptions.headless,
-        executablePath: launchOptions.executablePath || "default",
-        argsCount: launchOptions.args.length,
       });
 
-      try {
-        browser = await puppeteer.launch(launchOptions);
-        console.log(`✅ Browser launched successfully!`);
-      } catch (launchError: any) {
-        console.error(`❌ Browser launch failed:`, launchError.message);
+      console.log(`✅ Playwright browser launched successfully!`);
 
-        // If Chrome path is specified and fails, try without it
-        if (
-          launchOptions.executablePath &&
-          launchError.message.includes("executablePath")
-        ) {
-          console.log(`🔄 Retrying without custom Chrome path...`);
-          delete launchOptions.executablePath;
-          browser = await puppeteer.launch(launchOptions);
-          console.log(`✅ Browser launched successfully with default Chrome!`);
-        } else {
-          throw launchError;
-        }
-      }
-
-      const page = await browser.newPage();
-
-      // Set user agent and configure page
-      await page.setUserAgent(this.USER_AGENT);
-
-      // Set extra headers to appear more like a real browser
-      await page.setExtraHTTPHeaders({
-        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+      // Create a new context with user agent and viewport
+      const context = await browser.newContext({
+        userAgent: this.USER_AGENT,
+        viewport: { width: 1366, height: 768 },
+        extraHTTPHeaders: {
+          "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+          Accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        },
       });
 
-      // Handle page errors gracefully
-      page.on("error", (error) => {
-        console.log("⚠️ Page error:", error.message);
-      });
+      const page = await context.newPage();
 
-      page.on("pageerror", (error) => {
+      // Handle page errors gracefully (Playwright syntax)
+      page.on("pageerror", (error: any) => {
         console.log("⚠️ Page script error:", error.message);
       });
 

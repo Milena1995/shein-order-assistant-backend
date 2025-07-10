@@ -6,9 +6,8 @@
     "dev": "NODE_ENV=development ts-node src/server.ts",
     "build": "tsc",
     "start": "NODE_ENV=production node dist/server.js",
-    "postinstall": "PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false npx puppeteer browsers install chrome || echo 'Chrome installation failed, will use bundled Chrome'",
-    "install-chrome": "PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false npx puppeteer browsers install chrome",
-    "test-chrome": "node -e \"const puppeteer = require('puppeteer'); puppeteer.executablePath(); console.log('Chrome test passed');\""
+    "postinstall": "npx playwright install chromium || echo 'Playwright browser installation failed'",
+    "install-browsers": "npx playwright install chromium"
   },
   "dependencies": {
     "@types/nodemailer": "^6.4.17",
@@ -19,7 +18,7 @@
     "dotenv": "^16.6.1",
     "express": "^4.18.2",
     "nodemailer": "^7.0.4",
-    "puppeteer": "^24.11.2",
+    "playwright": "^1.54.0",
     "sqlite": "^5.1.1",
     "sqlite3": "^5.1.7"
   },
@@ -29,18 +28,5 @@
     "@types/node": "^20.19.4",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"
-  },
-  "engines": {
-    "node": ">=18.0.0"
-  },
-  "config": {
-    "puppeteer": {
-      "cacheDirectory": "/opt/render/.cache/puppeteer",
-      "skipDownload": false
-    }
-  },
-  "puppeteer": {
-    "cacheDirectory": "/opt/render/.cache/puppeteer",
-    "skipDownload": false
   }
 }
