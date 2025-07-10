@@ -5,9 +5,9 @@
   "scripts": {
     "dev": "NODE_ENV=development ts-node src/server.ts",
     "build": "tsc",
-    "start": "NODE_ENV=production node dist/server.js",
-    "postinstall": "npx playwright install chromium || echo 'Playwright browser installation failed'",
-    "install-browsers": "npx playwright install chromium"
+    "start": "bash start-production.sh",
+    "postinstall": "PLAYWRIGHT_BROWSERS_PATH=/opt/render/.cache/ms-playwright npx playwright install chromium --with-deps || npx playwright install chromium || echo 'Playwright browser installation failed'",
+    "install-browsers": "PLAYWRIGHT_BROWSERS_PATH=/opt/render/.cache/ms-playwright npx playwright install chromium --with-deps"
   },
   "dependencies": {
     "@types/nodemailer": "^6.4.17",

@@ -111,7 +111,8 @@ export class SheinScraper {
       // Launch Playwright browser with production-ready configuration
       console.log("🚀 Launching Playwright Chromium browser...");
 
-      browser = await chromium.launch({
+      // Configure browser launch options
+      const launchOptions: any = {
         headless: true,
         args: [
           "--no-sandbox",
@@ -129,7 +130,36 @@ export class SheinScraper {
           "--disable-backgrounding-occluded-windows",
           "--disable-renderer-backgrounding",
         ],
-      });
+      };
+
+      // In production, try to use the specific browser path
+      if (process.env.NODE_ENV === "production") {
+        const fs = require("fs");
+        const path = require("path");
+
+        // Check for Playwright browser installation
+        const browsersPath =
+          process.env.PLAYWRIGHT_BROWSERS_PATH ||
+          "/opt/render/.cache/ms-playwright";
+        console.log(`🔍 Checking for browsers in: ${browsersPath}`);
+
+        try {
+          if (fs.existsSync(browsersPath)) {
+            console.log(`✅ Playwright browsers directory found`);
+            // List contents for debugging
+            const contents = fs.readdirSync(browsersPath);
+            console.log(`📋 Browser directory contents:`, contents);
+          } else {
+            console.log(
+              `⚠️ Playwright browsers directory not found, using default`
+            );
+          }
+        } catch (error: any) {
+          console.log(`⚠️ Error checking browser path:`, error.message);
+        }
+      }
+
+      browser = await chromium.launch(launchOptions);
 
       console.log(`✅ Playwright browser launched successfully!`);
 

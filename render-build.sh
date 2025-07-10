@@ -7,22 +7,30 @@ echo "🚀 Starting Render build process..."
 echo "📦 Installing dependencies..."
 npm install
 
-# Install Playwright browsers
-echo "🌐 Installing Playwright browsers..."
-echo "Installing Chromium for Playwright..."
+# Set Playwright environment variables for Render
+export PLAYWRIGHT_BROWSERS_PATH=/opt/render/.cache/ms-playwright
+export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=false
 
-# Install Chromium browser for Playwright
-if npx playwright install chromium; then
+# Create Playwright cache directory
+echo "📁 Creating Playwright cache directory..."
+mkdir -p /opt/render/.cache/ms-playwright
+
+# Install Playwright browsers with explicit path
+echo "🌐 Installing Playwright browsers..."
+echo "Cache directory: $PLAYWRIGHT_BROWSERS_PATH"
+
+# Force install all Playwright browsers
+echo "🔄 Installing Chromium browser..."
+if PLAYWRIGHT_BROWSERS_PATH=/opt/render/.cache/ms-playwright npx playwright install chromium --with-deps; then
     echo "✅ Playwright Chromium installed successfully!"
-    # List installed browsers
-    echo "📋 Checking installed browsers..."
-    npx playwright install --dry-run || echo "Could not check browsers"
 else
-    echo "❌ Playwright browser installation failed"
-    # Try alternative installation
-    echo "🔄 Trying alternative browser installation..."
-    npm run install-browsers || echo "Alternative installation also failed"
+    echo "❌ Chromium installation failed, trying without deps..."
+    PLAYWRIGHT_BROWSERS_PATH=/opt/render/.cache/ms-playwright npx playwright install chromium || echo "Chromium installation failed"
 fi
+
+# Verify installation
+echo "📋 Verifying browser installation..."
+ls -la /opt/render/.cache/ms-playwright/ || echo "Cache directory not found"
 
 # Build TypeScript
 echo "🔨 Building TypeScript..."
