@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "NODE_ENV=development ts-node src/server.ts",
     "build": "tsc",
-    "start": "NODE_ENV=production node dist/server.js"
+    "start": "NODE_ENV=production node dist/server.js",
+    "postinstall": "npx puppeteer browsers install chrome"
   },
   "dependencies": {
     "@types/nodemailer": "^6.4.17",
