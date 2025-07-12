@@ -21,10 +21,47 @@ export class EmailService {
   }
 
   /**
+   * Calculate dynamic totals from current product quantities
+   */
+  private calculateDynamicTotals(clientData: ProcessedClient["data"]) {
+    if (!clientData?.products) {
+      return { totalUsd: 0, totalMur: 0, productCount: 0 };
+    }
+
+    let totalUsd = 0;
+    let productCount = 0;
+
+    clientData.products.forEach((product) => {
+      // Parse price robustly
+      let price = 0;
+      if (typeof product.price === "string") {
+        const priceMatch = product.price.match(/[\d.,]+/);
+        price = priceMatch ? parseFloat(priceMatch[0].replace(",", ".")) : 0;
+      } else if (typeof product.price === "number") {
+        price = product.price;
+      }
+
+      totalUsd += price * product.quantity;
+      productCount += product.quantity;
+    });
+
+    const totalMur = Math.round(totalUsd * clientData.exchangeRate * 100) / 100;
+
+    return {
+      totalUsd: Math.round(totalUsd * 100) / 100,
+      totalMur,
+      productCount,
+    };
+  }
+
+  /**
    * Génère le contenu HTML de l'email
    */
   private generateEmailHTML(clientData: ProcessedClient["data"]): string {
     if (!clientData) return "";
+
+    // Calculate dynamic totals based on current quantities
+    const dynamicTotals = this.calculateDynamicTotals(clientData);
 
     const productsHTML = clientData.products
       .map((product) => {
@@ -108,11 +145,11 @@ export class EmailService {
           <div class="summary">
             <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
               <span>Nombre de produits:</span>
-              <span>${clientData.productCount}</span>
+              <span>${dynamicTotals.productCount}</span>
             </div>
             <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
               <span>Total USD:</span>
-              <span>$${clientData.totalUsd.toFixed(2)}</span>
+              <span>$${dynamicTotals.totalUsd.toFixed(2)}</span>
             </div>
             <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
               <span>Taux de change:</span>
@@ -121,7 +158,7 @@ export class EmailService {
             <hr style="margin: 15px 0;">
             <div style="display: flex; justify-content: space-between;" class="total">
               <span>Total MUR:</span>
-              <span>Rs ${clientData.totalMur.toFixed(2)}</span>
+              <span>Rs ${dynamicTotals.totalMur.toFixed(2)}</span>
             </div>
           </div>
 
@@ -148,11 +185,14 @@ export class EmailService {
       };
     }
 
+    // Calculate dynamic totals for email
+    const dynamicTotals = this.calculateDynamicTotals(clientData);
+
     try {
       const mailOptions = {
         from: `"Assistant SHEIN" <${process.env.SMTP_USER}>`,
         to: clientData.email,
-        subject: `🛍️ Résumé de votre commande SHEIN - Rs ${clientData.totalMur.toFixed(
+        subject: `🛍️ Résumé de votre commande SHEIN - Rs ${dynamicTotals.totalMur.toFixed(
           2
         )}`,
         html: this.generateEmailHTML(clientData),
@@ -161,10 +201,10 @@ Bonjour ${clientData.name},
 
 Voici le résumé de votre commande SHEIN:
 
-Nombre de produits: ${clientData.productCount}
-Total USD: $${clientData.totalUsd.toFixed(2)}
+Nombre de produits: ${dynamicTotals.productCount}
+Total USD: $${dynamicTotals.totalUsd.toFixed(2)}
 Taux de change: 1 USD = ${clientData.exchangeRate} MUR
-Total MUR: Rs ${clientData.totalMur.toFixed(2)}
+Total MUR: Rs ${dynamicTotals.totalMur.toFixed(2)}
 
 Merci pour votre confiance !
         `.trim(),

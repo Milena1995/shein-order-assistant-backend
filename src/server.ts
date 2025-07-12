@@ -14,7 +14,8 @@ const port = process.env.PORT || 3001;
 
 // CORS configuration - Allow both development and production frontend URLs
 const allowedOrigins = [
-  "http://localhost:3000", // Development frontend
+  "http://localhost:3000", // Development frontend (default)
+  "http://localhost:3001", // Development frontend (alternative port)
   "https://shein-assistant-frontend.vercel.app", // Production frontend
   process.env.FRONTEND_URL, // Environment-specific URL
 ].filter(Boolean); // Remove any undefined values
