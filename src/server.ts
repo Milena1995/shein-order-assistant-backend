@@ -111,6 +111,20 @@ app.post("/api/generate", async (req, res) => {
           `Processing client: ${client.name} with ${client.cartLinks.length} cart links`
         );
 
+        // Save client to database if name and email are provided
+        if (client.name && client.email) {
+          try {
+            await databaseService.saveClient({
+              id: client.id,
+              name: client.name,
+              email: client.email,
+            });
+          } catch (dbError) {
+            console.error(`Failed to save client ${client.name}:`, dbError);
+            // Continue processing even if client save fails
+          }
+        }
+
         // Scrape all cart links for this client
         const scrapingResult = await SheinScraper.scrapeMultipleCarts(
           client.cartLinks
@@ -354,6 +368,98 @@ app.delete("/api/history/:id", async (req, res) => {
     });
   } catch (error) {
     console.error("Delete order error:", error);
+    if (error instanceof Error) {
+      res.status(500).json({
+        success: false,
+        error: error.message,
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: "An unknown error occurred",
+      });
+    }
+  }
+});
+
+// Client endpoints
+// Get all clients
+app.get("/api/clients", async (req, res) => {
+  try {
+    const clients = await databaseService.getAllClients();
+    res.json({
+      success: true,
+      clients,
+    });
+  } catch (error) {
+    console.error("Get clients error:", error);
+    if (error instanceof Error) {
+      res.status(500).json({
+        success: false,
+        error: error.message,
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: "An unknown error occurred",
+      });
+    }
+  }
+});
+
+// Search clients
+app.get("/api/clients/search", async (req, res) => {
+  try {
+    const { q } = req.query;
+
+    if (!q || typeof q !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Search query is required",
+      });
+    }
+
+    const clients = await databaseService.searchClients(q);
+    res.json({
+      success: true,
+      clients,
+    });
+  } catch (error) {
+    console.error("Search clients error:", error);
+    if (error instanceof Error) {
+      res.status(500).json({
+        success: false,
+        error: error.message,
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: "An unknown error occurred",
+      });
+    }
+  }
+});
+
+// Save client
+app.post("/api/clients", async (req, res) => {
+  try {
+    const { id, name, email } = req.body;
+
+    if (!id || !name || !email) {
+      return res.status(400).json({
+        success: false,
+        message: "Client ID, name, and email are required",
+      });
+    }
+
+    await databaseService.saveClient({ id, name, email });
+
+    res.json({
+      success: true,
+      message: "Client saved successfully",
+    });
+  } catch (error) {
+    console.error("Save client error:", error);
     if (error instanceof Error) {
       res.status(500).json({
         success: false,
