@@ -190,7 +190,7 @@ app.post("/api/generate", async (req, res) => {
 // Send emails endpoint
 app.post("/api/send", async (req, res) => {
   try {
-    const { selectedClients } = req.body;
+    const { selectedClients, originalClients } = req.body;
 
     if (!selectedClients || !Array.isArray(selectedClients)) {
       return res.status(400).json({
@@ -243,7 +243,12 @@ app.post("/api/send", async (req, res) => {
         })
       );
 
-      await databaseService.saveOrder(orderId, processedClients, results);
+      await databaseService.saveOrder(
+        orderId,
+        processedClients,
+        results,
+        originalClients
+      );
       console.log(`💾 Order ${orderId} saved to database`);
     } catch (dbError) {
       console.error("❌ Failed to save order to database:", dbError);
@@ -286,6 +291,31 @@ app.get("/api/history", async (req, res) => {
     });
   } catch (error) {
     console.error("Get history error:", error);
+    if (error instanceof Error) {
+      res.status(500).json({
+        success: false,
+        error: error.message,
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: "An unknown error occurred",
+      });
+    }
+  }
+});
+
+// Get order history with cart links endpoint
+app.get("/api/history-with-links", async (req, res) => {
+  try {
+    const orders = await databaseService.getOrderHistoryWithCartLinks();
+
+    res.json({
+      success: true,
+      orders,
+    });
+  } catch (error) {
+    console.error("Get order history with links error:", error);
     if (error instanceof Error) {
       res.status(500).json({
         success: false,
@@ -460,6 +490,55 @@ app.post("/api/clients", async (req, res) => {
     });
   } catch (error) {
     console.error("Save client error:", error);
+    if (error instanceof Error) {
+      res.status(500).json({
+        success: false,
+        error: error.message,
+      });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: "An unknown error occurred",
+      });
+    }
+  }
+});
+
+// Update payment status endpoint
+app.patch("/api/orders/:orderId/payment-status", async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const { clientEmail, status } = req.body;
+
+    if (!orderId) {
+      return res.status(400).json({
+        success: false,
+        message: "Order ID is required",
+      });
+    }
+
+    if (!clientEmail) {
+      return res.status(400).json({
+        success: false,
+        message: "Client email is required",
+      });
+    }
+
+    if (!status || !["pending", "paid", "cancelled"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid payment status is required (pending, paid, cancelled)",
+      });
+    }
+
+    await databaseService.updatePaymentStatus(orderId, clientEmail, status);
+
+    res.json({
+      success: true,
+      message: `Payment status updated to ${status}`,
+    });
+  } catch (error) {
+    console.error("Update payment status error:", error);
     if (error instanceof Error) {
       res.status(500).json({
         success: false,

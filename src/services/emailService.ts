@@ -162,6 +162,22 @@ export class EmailService {
             </div>
           </div>
 
+          <!-- Payment Instructions Section -->
+          <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 25px; border-radius: 12px; margin: 25px 0; text-align: center; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);">
+            <h2 style="margin: 0 0 15px 0; font-size: 24px; font-weight: bold;">💳 PAIEMENT À EFFECTUER</h2>
+            <div style="background: rgba(255, 255, 255, 0.15); padding: 20px; border-radius: 8px; margin: 15px 0;">
+              <p style="margin: 0 0 10px 0; font-size: 18px; font-weight: bold;">Montant total à payer:</p>
+              <p style="margin: 0; font-size: 32px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">Rs ${dynamicTotals.totalMur.toFixed(
+                2
+              )}</p>
+            </div>
+            <div style="background: rgba(255, 255, 255, 0.1); padding: 15px; border-radius: 8px; margin: 15px 0;">
+              <p style="margin: 0 0 8px 0; font-size: 16px;">📱 Envoyez le paiement sur Juice Application</p>
+              <p style="margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 1px;">59785708</p>
+            </div>
+            <p style="margin: 15px 0 0 0; font-size: 14px; opacity: 0.9;">Merci d'effectuer le paiement dans les plus brefs délais</p>
+          </div>
+
           <div class="footer">
             <p>Merci pour votre confiance !</p>
             <p><small>Cet email a été généré automatiquement par le système de commandes SHEIN.</small></p>
@@ -206,6 +222,12 @@ Total USD: $${dynamicTotals.totalUsd.toFixed(2)}
 Taux de change: 1 USD = ${clientData.exchangeRate} MUR
 Total MUR: Rs ${dynamicTotals.totalMur.toFixed(2)}
 
+💳 PAIEMENT À EFFECTUER
+Montant total à payer: Rs ${dynamicTotals.totalMur.toFixed(2)}
+
+📱 Envoyez le paiement sur Juice Application au numéro: 59785708
+
+Merci d'effectuer le paiement dans les plus brefs délais.
 Merci pour votre confiance !
         `.trim(),
       };

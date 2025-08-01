@@ -51,6 +51,7 @@ export interface OrderHistoryRow {
   product_count: number;
   email_success: number;
   email_message_id?: string;
+  payment_status: "pending" | "paid" | "cancelled";
 }
 
 // This represents the grouped structure your component creates
@@ -64,6 +65,7 @@ export interface GroupedOrder {
     totalMur: number;
     exchangeRate: number;
     productCount: number;
+    paymentStatus: "pending" | "paid" | "cancelled";
   }[];
   emailResults: {
     client: string;

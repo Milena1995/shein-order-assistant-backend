@@ -34,6 +34,9 @@ class DatabaseService {
   private async createTables(): Promise<void> {
     if (!this.db) throw new Error("Database not initialized");
 
+    // Check if we need to migrate the orders table
+    await this.migrateOrdersTable();
+
     // Create clients table
     await this.db.exec(`
       CREATE TABLE IF NOT EXISTS clients (
@@ -45,10 +48,21 @@ class DatabaseService {
       )
     `);
 
+    // Create cart_links table to store client cart links
+    await this.db.exec(`
+      CREATE TABLE IF NOT EXISTS cart_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_id TEXT NOT NULL,
+        cart_url TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE
+      )
+    `);
+
     // Create orders table
     await this.db.exec(`
       CREATE TABLE IF NOT EXISTS orders (
-        id TEXT PRIMARY KEY,
+        id TEXT NOT NULL,
         timestamp TEXT NOT NULL,
         name TEXT NOT NULL,
         client_email TEXT NOT NULL,
@@ -58,9 +72,20 @@ class DatabaseService {
         product_count INTEGER NOT NULL,
         email_success INTEGER NOT NULL,
         email_message_id TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        payment_status TEXT DEFAULT 'pending',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id, client_email)
       )
     `);
+
+    // Add payment_status column to existing orders table if it doesn't exist
+    try {
+      await this.db.exec(`
+        ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'pending'
+      `);
+    } catch (error) {
+      // Column already exists, ignore error
+    }
 
     // Create products table for detailed product information
     await this.db.exec(`
@@ -77,13 +102,100 @@ class DatabaseService {
       )
     `);
 
+    // Create order_cart_links table to store cart links for each order
+    await this.db.exec(`
+      CREATE TABLE IF NOT EXISTS order_cart_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id TEXT NOT NULL,
+        client_email TEXT NOT NULL,
+        cart_url TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (order_id) REFERENCES orders (id)
+      )
+    `);
+
     console.log("✅ Database tables created/verified");
+  }
+
+  private async migrateOrdersTable(): Promise<void> {
+    if (!this.db) throw new Error("Database not initialized");
+
+    try {
+      // Check if the orders table exists and has the old structure
+      const tableInfo = await this.db.all(`PRAGMA table_info(orders)`);
+
+      if (tableInfo.length > 0) {
+        // Check if it has the old PRIMARY KEY structure
+        const pkColumns = tableInfo.filter((col: any) => col.pk === 1);
+
+        if (pkColumns.length === 1 && pkColumns[0].name === "id") {
+          console.log("🔄 Migrating orders table to new structure...");
+
+          // Backup existing data
+          const existingOrders = await this.db.all(`SELECT * FROM orders`);
+
+          // Drop the old table
+          await this.db.exec(`DROP TABLE orders`);
+
+          // Create the new table with composite primary key
+          await this.db.exec(`
+            CREATE TABLE orders (
+              id TEXT NOT NULL,
+              timestamp TEXT NOT NULL,
+              name TEXT NOT NULL,
+              client_email TEXT NOT NULL,
+              total_usd REAL NOT NULL,
+              total_mur REAL NOT NULL,
+              exchange_rate REAL NOT NULL,
+              product_count INTEGER NOT NULL,
+              email_success INTEGER NOT NULL,
+              email_message_id TEXT,
+              payment_status TEXT DEFAULT 'pending',
+              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              PRIMARY KEY (id, client_email)
+            )
+          `);
+
+          // Restore data
+          for (const order of existingOrders) {
+            await this.db.run(
+              `INSERT INTO orders (
+                id, timestamp, name, client_email, total_usd, total_mur,
+                exchange_rate, product_count, email_success, email_message_id,
+                payment_status, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                order.id,
+                order.timestamp,
+                order.name,
+                order.client_email,
+                order.total_usd,
+                order.total_mur,
+                order.exchange_rate,
+                order.product_count,
+                order.email_success,
+                order.email_message_id,
+                order.payment_status || "pending",
+                order.created_at,
+              ]
+            );
+          }
+
+          console.log(
+            `✅ Migrated ${existingOrders.length} orders to new structure`
+          );
+        }
+      }
+    } catch (error) {
+      console.log("ℹ️  Orders table migration not needed or already completed");
+    }
   }
 
   async saveOrder(
     orderId: string,
     processedClients: ProcessedClient[],
-    emailResults: EmailResult[]
+    emailResults: EmailResult[],
+    clientsWithCartLinks?: Client[]
   ): Promise<void> {
     if (!this.db) throw new Error("Database not initialized");
 
@@ -104,8 +216,8 @@ class DatabaseService {
         await this.db.run(
           `INSERT INTO orders (
             id, timestamp, name, client_email, total_usd, total_mur,
-            exchange_rate, product_count, email_success, email_message_id
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            exchange_rate, product_count, email_success, email_message_id, payment_status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             orderId,
             timestamp,
@@ -117,6 +229,7 @@ class DatabaseService {
             client.data.productCount,
             emailResult?.success ? 1 : 0,
             emailResult?.messageId || null,
+            "pending", // Default payment status
           ]
         );
 
@@ -137,6 +250,25 @@ class DatabaseService {
             ]
           );
         }
+
+        // Insert cart links if provided
+        if (clientsWithCartLinks && client.data) {
+          const clientWithLinks = clientsWithCartLinks.find(
+            (c) => c.email === client.data!.email
+          );
+          if (clientWithLinks && clientWithLinks.cartLinks) {
+            for (const cartUrl of clientWithLinks.cartLinks) {
+              if (cartUrl.trim()) {
+                await this.db.run(
+                  `INSERT INTO order_cart_links (
+                    order_id, client_email, cart_url
+                  ) VALUES (?, ?, ?)`,
+                  [orderId, client.data!.email, cartUrl.trim()]
+                );
+              }
+            }
+          }
+        }
       }
 
       await this.db.run("COMMIT");
@@ -155,7 +287,7 @@ class DatabaseService {
       const orders = await this.db.all<OrderHistoryRow[]>(
         `SELECT
           id, timestamp, name, client_email, total_usd, total_mur,
-          exchange_rate, product_count, email_success, email_message_id
+          exchange_rate, product_count, email_success, email_message_id, payment_status
         FROM orders
         ORDER BY timestamp DESC`
       );
@@ -168,6 +300,47 @@ class DatabaseService {
     }
   }
 
+  async getOrderHistoryWithCartLinks(): Promise<
+    (OrderHistoryRow & { cartLinks?: string[] })[]
+  > {
+    if (!this.db) throw new Error("Database not initialized");
+
+    try {
+      const orders = await this.db.all<OrderHistoryRow[]>(
+        `SELECT
+          id, timestamp, name, client_email, total_usd, total_mur,
+          exchange_rate, product_count, email_success, email_message_id, payment_status
+        FROM orders
+        ORDER BY timestamp DESC`
+      );
+
+      // Get cart links for each order
+      const ordersWithLinks = await Promise.all(
+        orders.map(async (order) => {
+          const cartLinks = await this.db!.all(
+            `SELECT cart_url FROM order_cart_links
+             WHERE order_id = ? AND client_email = ?
+             ORDER BY id`,
+            [order.id, order.client_email]
+          );
+
+          return {
+            ...order,
+            cartLinks: cartLinks.map((link) => link.cart_url),
+          };
+        })
+      );
+
+      console.log(
+        `📋 Retrieved ${ordersWithLinks.length} orders with cart links from database`
+      );
+      return ordersWithLinks;
+    } catch (error) {
+      console.error("❌ Failed to get order history with cart links:", error);
+      throw error;
+    }
+  }
+
   async getOrder(id: string): Promise<OrderHistoryRow | null> {
     if (!this.db) throw new Error("Database not initialized");
 
@@ -175,7 +348,7 @@ class DatabaseService {
       const order = await this.db.get<OrderHistoryRow>(
         `SELECT
           id, timestamp, name, client_email, total_usd, total_mur,
-          exchange_rate, product_count, email_success, email_message_id
+          exchange_rate, product_count, email_success, email_message_id, payment_status
         FROM orders
         WHERE id = ?`,
         [id]
@@ -239,6 +412,32 @@ class DatabaseService {
       return products;
     } catch (error) {
       console.error(`❌ Failed to get products for order ${orderId}:`, error);
+      throw error;
+    }
+  }
+
+  async getOrderCartLinks(orderId: string, clientEmail?: string) {
+    if (!this.db) throw new Error("Database not initialized");
+
+    try {
+      let query = `
+        SELECT client_email, cart_url
+        FROM order_cart_links
+        WHERE order_id = ?
+      `;
+      const params: any[] = [orderId];
+
+      if (clientEmail) {
+        query += " AND client_email = ?";
+        params.push(clientEmail);
+      }
+
+      query += " ORDER BY id";
+
+      const cartLinks = await this.db.all(query, params);
+      return cartLinks;
+    } catch (error) {
+      console.error(`❌ Failed to get cart links for order ${orderId}:`, error);
       throw error;
     }
   }
@@ -326,6 +525,36 @@ class DatabaseService {
       return clients;
     } catch (error) {
       console.error(`❌ Failed to search clients with query ${query}:`, error);
+      throw error;
+    }
+  }
+
+  async updatePaymentStatus(
+    orderId: string,
+    clientEmail: string,
+    status: "pending" | "paid" | "cancelled"
+  ): Promise<void> {
+    if (!this.db) throw new Error("Database not initialized");
+
+    try {
+      const result = await this.db.run(
+        `UPDATE orders
+         SET payment_status = ?
+         WHERE id = ? AND client_email = ?`,
+        [status, orderId, clientEmail]
+      );
+
+      if (result.changes === 0) {
+        throw new Error(
+          `No order found with id ${orderId} and email ${clientEmail}`
+        );
+      }
+
+      console.log(
+        `✅ Updated payment status for order ${orderId}, client ${clientEmail} to ${status}`
+      );
+    } catch (error) {
+      console.error(`❌ Failed to update payment status:`, error);
       throw error;
     }
   }
