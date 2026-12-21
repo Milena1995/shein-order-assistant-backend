@@ -1,0 +1,59 @@
+# shein-order-assistant-backend
+
+API Node.js / TypeScript de l'assistant de commandes Shein. Elle récupère le contenu des paniers partagés des clientes, calcule les montants dans la devise locale, envoie les récapitulatifs par e-mail et garde l'historique des commandes.
+
+L'interface utilisateur est dans [shein-order-assistant-frontend](https://github.com/Milena1995/shein-order-assistant-frontend).
+
+## Fonctionnement
+
+1. La clé d'accès est vérifiée par un code de sécurité (`/api/auth/validate`).
+2. Pour chaque cliente, les paniers Shein partagés sont ouverts avec Playwright (Chromium) et les produits extraits.
+3. Les prix sont convertis avec le taux de change fourni, puis la commande est enregistrée en base SQLite.
+4. Le récapitulatif peut être envoyé par e-mail (Nodemailer, SMTP).
+
+## Endpoints
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| GET | `/health`, `/api/health` | État du serveur |
+| POST | `/api/auth/validate` | Vérification du code de sécurité |
+| POST | `/api/generate` | Extraction des paniers et calcul des commandes (`clients`, `exchange_rate`, `currency`, `orderDate`) |
+| POST | `/api/send` | Envoi du récapitulatif par e-mail |
+| GET | `/api/history`, `/api/history-with-links` | Historique des commandes |
+| GET / DELETE | `/api/history/:id` | Détail ou suppression d'une commande |
+| GET / POST | `/api/clients` | Liste ou création de clientes |
+| GET | `/api/clients/search` | Recherche de clientes |
+| PATCH | `/api/orders/:orderId/payment-status` | Mise à jour du statut de paiement |
+
+Le détail des requêtes et réponses est dans [API_DOCUMENTATION.md](API_DOCUMENTATION.md), et la configuration e-mail dans [EMAIL_SETUP.md](EMAIL_SETUP.md).
+
+## Base de données
+
+SQLite (`orders.db`), créée automatiquement au démarrage : tables `clients`, `cart_links`, `orders`, `order_products`, `order_cart_links`.
+
+## Installation
+
+```bash
+npm install          # installe aussi Chromium pour Playwright
+npm run dev          # serveur de développement sur http://localhost:3001
+```
+
+Production : `npm run build` puis `npm start`. Le projet est prévu pour un déploiement sur Render (`render-build.sh`).
+
+## Variables d'environnement
+
+| Variable | Rôle |
+|---|---|
+| `PORT` | Port du serveur (3001 par défaut) |
+| `NODE_ENV` | `development` ou `production` |
+| `FRONTEND_URL` | Origine autorisée par CORS |
+| `API_BASE_URL` | URL publique de l'API |
+| `SECURITY_CODE` | Code d'accès à l'application |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Serveur d'envoi des e-mails |
+| `PLAYWRIGHT_BROWSERS_PATH` | Emplacement de Chromium (utile sur Render) |
+
+## Pistes d'amélioration
+
+- `orders.db` est versionné et contient des données de clientes : le retirer du dépôt et l'ajouter au `.gitignore`.
+- Mettre à jour Express (4 → 5), Nodemailer (7 → 10) et sqlite3 (5 → 6).
+- Ajouter des tests sur l'extraction des paniers, qui casse dès que Shein change sa page.
