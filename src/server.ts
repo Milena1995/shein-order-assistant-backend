@@ -59,7 +59,7 @@ app.get("/api/health", (_, res) => {
 // Authentication endpoint
 app.post("/api/auth/validate", async (req, res) => {
   try {
-    const { code } = req.body;
+    const { code } = req.body ?? {};
 
     if (!code) {
       return res.status(400).json({
@@ -85,7 +85,7 @@ app.post("/api/auth/validate", async (req, res) => {
 // Generate orders endpoint
 app.post("/api/generate", async (req, res) => {
   try {
-    const { clients, exchange_rate, orderDate, currency } = req.body;
+    const { clients, exchange_rate, orderDate, currency } = req.body ?? {};
 
     // Validate required fields
     if (!clients || !Array.isArray(clients)) {
@@ -190,7 +190,7 @@ app.post("/api/generate", async (req, res) => {
 // Send emails endpoint
 app.post("/api/send", async (req, res) => {
   try {
-    const { selectedClients, originalClients } = req.body;
+    const { selectedClients, originalClients } = req.body ?? {};
 
     if (!selectedClients || !Array.isArray(selectedClients)) {
       return res.status(400).json({
@@ -473,7 +473,7 @@ app.get("/api/clients/search", async (req, res) => {
 // Save client
 app.post("/api/clients", async (req, res) => {
   try {
-    const { id, name, email } = req.body;
+    const { id, name, email } = req.body ?? {};
 
     if (!id || !name || !email) {
       return res.status(400).json({
@@ -508,7 +508,7 @@ app.post("/api/clients", async (req, res) => {
 app.patch("/api/orders/:orderId/payment-status", async (req, res) => {
   try {
     const { orderId } = req.params;
-    const { clientEmail, status } = req.body;
+    const { clientEmail, status } = req.body ?? {};
 
     if (!orderId) {
       return res.status(400).json({
@@ -554,10 +554,11 @@ app.patch("/api/orders/:orderId/payment-status", async (req, res) => {
 });
 
 // 404 handler for unknown API routes
-app.use("/api/*", (req, res) => {
+// Express 5: app.use("/api") already matches every sub-path (the old "/api/*" syntax is rejected)
+app.use("/api", (req, res) => {
   res.status(404).json({
     success: false,
-    message: `API endpoint ${req.path} not found`,
+    message: `API endpoint ${req.originalUrl} not found`,
   });
 });
 

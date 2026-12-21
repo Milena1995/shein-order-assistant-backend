@@ -33,10 +33,19 @@ SQLite (`orders.db`), créée automatiquement au démarrage : tables `clients`, 
 
 ## Installation
 
+Node.js 20 ou plus récent.
+
 ```bash
 npm install          # installe aussi Chromium pour Playwright
 npm run dev          # serveur de développement sur http://localhost:3001
+npm test             # tests de l'analyse des liens et des prix
 ```
+
+## Liens de panier acceptés
+
+- Lien de partage de l'appli (`api-shein.shein.com/h5/sharejump/...`) ou lien direct `m.shein.com/cart/share/...`.
+- Le message complet copié depuis l'appli (« J'ai trouvé ces articles sur SHEIN… https://… ») : seul le lien est gardé.
+- Un lien expiré renvoie vers l'accueil de Shein : l'API répond alors « Ce lien ne mène pas à un panier : il a probablement expiré ». Il faut demander un nouveau lien à la cliente.
 
 Production : `npm run build` puis `npm start`. Le projet est prévu pour un déploiement sur Render (`render-build.sh`).
 
@@ -55,5 +64,4 @@ Production : `npm run build` puis `npm start`. Le projet est prévu pour un dép
 ## Pistes d'amélioration
 
 - `orders.db` reste en local : il est ignoré par Git car il contient des données de clientes.
-- Mettre à jour Express (4 → 5), Nodemailer (7 → 10) et sqlite3 (5 → 6).
-- Ajouter des tests sur l'extraction des paniers, qui casse dès que Shein change sa page.
+- Tester l'extraction sur un vrai panier partagé récent à chaque fois que Shein change sa page (sélecteurs `.bsc-cart-item…`).

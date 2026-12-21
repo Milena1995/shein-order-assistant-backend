@@ -17,6 +17,36 @@ export class SheinScraper {
   private static readonly TIMEOUT = 30000; // 30 seconds
 
   /**
+   * The Shein app shares a sentence plus a link ("J'ai trouvé ces articles
+   * sur SHEIN... https://..."). Keep only the URL.
+   */
+  static extractUrl(input: string): string | null {
+    const match = input.match(/https?:\/\/[^\s"'<>]+/i);
+    if (!match) return null;
+    return match[0].replace(/[).,;!?]+$/, "");
+  }
+
+  /**
+   * Parse "US$1,234.56", "12,99 €", "1.234,56 €" or "Rs 1 299" into a number.
+   */
+  static parsePrice(text: string): number {
+    const match = text.replace(/\s/g, "").match(/\d[\d.,]*/);
+    if (!match) return 0;
+    let n = match[0];
+    const lastComma = n.lastIndexOf(",");
+    const lastDot = n.lastIndexOf(".");
+    if (lastComma > -1 && lastDot > -1) {
+      // The last separator is the decimal one, the other groups thousands
+      n = lastComma > lastDot ? n.replace(/\./g, "").replace(",", ".") : n.replace(/,/g, "");
+    } else if (lastComma > -1) {
+      // "12,99" is a decimal comma, "1,299" groups thousands
+      n = /,\d{3}$/.test(n) ? n.replace(/,/g, "") : n.replace(",", ".");
+    }
+    const value = parseFloat(n);
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  /**
    * Resolve Shein share links to actual cart/product URLs
    */
   private static async resolveSheinLink(shareLink: string): Promise<string> {
@@ -120,11 +150,9 @@ export class SheinScraper {
           "--disable-dev-shm-usage",
           "--disable-accelerated-2d-canvas",
           "--no-first-run",
-          "--no-zygote",
           "--disable-gpu",
           "--disable-web-security",
           "--disable-features=VizDisplayCompositor",
-          "--single-process", // Important for some hosting environments
           "--no-default-browser-check",
           "--disable-background-timer-throttling",
           "--disable-backgrounding-occluded-windows",
@@ -234,6 +262,19 @@ export class SheinScraper {
         );
       }
 
+      // An expired or invalid share link lands on the Shein home page instead
+      // of a cart: stop here with a clear message rather than scraping the page.
+      const landedUrl = page.url();
+      console.log(`📍 Landed on: ${landedUrl}`);
+      if (!/\/cart/i.test(new URL(landedUrl).pathname)) {
+        return {
+          success: false,
+          products: [],
+          totalUsd: 0,
+          error: `Ce lien ne mène pas à un panier : il a probablement expiré. Shein redirige vers ${new URL(landedUrl).hostname}${new URL(landedUrl).pathname}. Demandez un nouveau lien de partage à la cliente.`,
+        };
+      }
+
       // Get the page content after JavaScript execution
       const content = await page.content();
       const $ = cheerio.load(content);
@@ -264,19 +305,8 @@ export class SheinScraper {
         ".bsc-cart-item", // Individual cart item class
         ".csl-cart-item", // Alternative cart item class
         ".bsc-cart-item-main", // Cart item main content
-        ".cart-item",
-        ".shopping-cart-item",
-        ".cart-product",
-        '[data-testid="cart-item"]',
-        ".product-item",
-        ".item",
-        ".goods-item",
-        ".product-card",
-        '[class*="cart"]',
-        '[class*="item"]',
-        '[class*="product"]',
-        '[class*="bsc-cart"]',
-        '[class*="csl-cart"]',
+        // Generic selectors such as ".item" or '[class*="cart"]' were removed:
+        // they matched the cookie banner and menus and hid the real error.
       ];
 
       let foundItems = false;
@@ -300,6 +330,7 @@ export class SheinScraper {
             const titleSelectors = [
               'a[class*="bsc-cart-item-goods-title__content"]',
               ".bsc-cart-item-goods-title__content",
+              ".bsc-cart-item-title",
               "a[title]",
               '[title*="Robe"]', // Look for dress titles
               '[title*="T-shirt"]', // Look for t-shirt titles
@@ -486,13 +517,7 @@ export class SheinScraper {
             }
 
             // Parse price (remove currency symbols and extract number)
-            let price = 0;
-            if (priceText) {
-              const priceMatch = priceText.match(/[\d.,]+/);
-              price = priceMatch
-                ? parseFloat(priceMatch[0].replace(",", "."))
-                : 0;
-            }
+            const price = priceText ? SheinScraper.parsePrice(priceText) : 0;
 
             console.log(
               `📊 Final parsed data - Name: "${productName}" | Price: $${price} | Qty: ${quantity}`
@@ -600,8 +625,10 @@ export class SheinScraper {
         }
       }
 
-      const errorMessage = foundItems
+      const errorMessage = products.length > 0
         ? undefined
+        : foundItems
+        ? `Le panier a été trouvé mais aucun article n'a pu être lu : la page Shein a peut-être changé. Page : "${pageTitle}".`
         : `No products found in cart. Page title: "${pageTitle}". Has cart keywords: ${hasCartKeywords}. Content preview: ${bodyText.substring(
             0,
             200
@@ -654,8 +681,18 @@ export class SheinScraper {
    */
   static async scrapeCart(cartLink: string): Promise<ScrapingResult> {
     try {
+      const url = this.extractUrl(cartLink);
+      if (!url) {
+        return {
+          success: false,
+          products: [],
+          totalUsd: 0,
+          error: "Aucun lien trouvé dans le texte collé.",
+        };
+      }
+
       // First resolve the link if it's a share link
-      const resolvedUrl = await this.resolveSheinLink(cartLink);
+      const resolvedUrl = await this.resolveSheinLink(url);
       console.log(`Resolved URL: ${resolvedUrl}`);
 
       // Then scrape the cart page
