@@ -54,6 +54,6 @@ Production : `npm run build` puis `npm start`. Le projet est prévu pour un dép
 
 ## Pistes d'amélioration
 
-- `orders.db` est versionné et contient des données de clientes : le retirer du dépôt et l'ajouter au `.gitignore`.
+- `orders.db` reste en local : il est ignoré par Git car il contient des données de clientes.
 - Mettre à jour Express (4 → 5), Nodemailer (7 → 10) et sqlite3 (5 → 6).
 - Ajouter des tests sur l'extraction des paniers, qui casse dès que Shein change sa page.
